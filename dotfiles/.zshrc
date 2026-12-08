@@ -54,3 +54,10 @@ plugin=(
 
 eval "$(pyenv init -)"
 eval "$(pyenv virtualenv-init -)"
+
+# tikz2svg figure_1 gives figure_1.svg
+tikz2svg() {
+  latex -interaction=nonstopmode -halt-on-error -jobname="$1" \
+    '\def\pgfsysdriver{pgfsys-dvisvgm.def}\input{'"$1"'}' &&
+  dvisvgm --no-fonts --exact-bbox "$1.dvi"
+}

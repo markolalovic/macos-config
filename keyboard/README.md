@@ -1,70 +1,91 @@
-# Keyboard Configuration for Durgod Taurus K320 using Karabiner
+# Keyboard Configuration for UK keyboard layout
 
-## Backtick and tilde
-Selecting "ISO / ANSI" in "Karabiner-Elements Settings / Virtual Keyboard" maps back "§" to "`" and "±" to "~" as explained in [Karabiner-Elements/issues](https://github.com/pqrs-org/Karabiner-Elements/issues/345) - doesn't work after reboots.
+On a UK (ISO) Mac keyboard with the **ABC** input source, the key left of `1` types `§` / `±`.
+These notes swap it with the key left of `Z`, so:
 
-### Better alternative:
-- Find key codes
-    * Pressing "§" gives "key_code":"non_us_backslash"; usage page: 7 (0x0007) usage: 100 (0x0064)
-    * Pressing "`" gives "key_code":"grave_accent_and _tilde" usage page: 7 (0x0007) usage: 53 (0x0035)
-    * Map "§" key to "`" key by mapping "0x700000064" to "0x700000035"
-        ```
-        hidutil property --set '{"UserKeyMapping":
-            [{"HIDKeyboardModifierMappingSrc":0x700000064,
-            "HIDKeyboardModifierMappingDst":0x700000035}]
-        }'
-        ```
+| Key | Before | After |
+|---|---|---|
+| Left of `1` | `§` / `±` | `` ` `` / `~` |
+| Left of `Z` | `` ` `` / `~` | `§` / `±` |
 
-- Permanent solution (Source [How to remap single Mac keyboard key](https://www.grzegorowski.com/how-to-remap-single-mac-keyboard-key))
-    * Create plist file `/Library/LaunchDaemons/org.custom.keyboard-remap.plist` with
+Key codes used: `0x700000064` and `0x700000035` (the two keys Apple wires differently on ISO keyboards).
+Swapping both directions works regardless of which code each physical key sends.
 
-        ```
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-            <key>Label</key>
-            <string>org.custom.keyboard-remap</string>
-            <key>ProgramArguments</key>
-            <array>
-            <string>/usr/bin/hidutil</string>
-            <string>property</string>
-            <string>--set</string>
-            <string>{"UserKeyMapping": [{"HIDKeyboardModifierMappingSrc":0x700000064, "HIDKeyboardModifierMappingDst":0x700000035}] }</string>
-            </array>
-            <key>RunAtLoad</key>
-            <true/>
-            <key>KeepAlive</key>
-            <false/>
-        </dict>
-        </plist>
-        ```
-    * Then load it with `sudo launchctl load -w /Library/LaunchDaemons/org.custom.keyboard-remap.plist` so it will be loaded on each system reboot.
+## Swap keys (until next restart)
 
-    * To check if it is loaded successfully `sudo launchctl list | grep org.custom.keyboard-remap.plist`
+```zsh
+sudo hidutil property --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000064,"HIDKeyboardModifierMappingDst":0x700000035},{"HIDKeyboardModifierMappingSrc":0x700000035,"HIDKeyboardModifierMappingDst":0x700000064}]}'
+```
 
-    * To reset, execute:
-    
-        ```
-        hidutil property --set '{"UserKeyMapping": 
-            []
-        }'
-        ```
+Check the current mapping:
 
-## Simple Modifications
-These modifications make the keyboard layout (control, command, option) as on Mac keyboards:
+```zsh
+hidutil property --get "UserKeyMapping"
+```
 
-* application -> right_option
-* right_option -> right_command
+Permissions:
+- macOS 14.2+: `hidutil` needs `sudo`.
+- macOS 15+: if nothing changes, add **Terminal** and `/usr/bin/hidutil` to
+  System Settings → Privacy & Security → Input Monitoring (in the file picker press `⌘⇧G` and type the path).
 
-## Complex Modifications
-Modifications in [`keyboard-mappings.json`](https://raw.githubusercontent.com/markolalovic/my-macos-config-files/main/keyboard/keyboard-mappings.json) make the navigation keys, and shortcuts to take screenshots, just like on Ubuntu Linux:
+## Permanent solution (LaunchDaemon)
 
-* shift+print_screen to command+shift+4
-* print_screen to command+shift+3
-* Change caps_lock to command+control+shift
-* PC-Style Control+Delete
-* PC-Style Copy/Paste/Cut
-* End key to the end of the line (Control + e)
-* Home key to the beginning of the line (Control + a)
-* Swap left_command with left_option
+Runs the swap above at every boot.
+
+1. Create the plist (written with `tee` to avoid curly quotes or hidden characters from copy-paste):
+
+```zsh
+sudo tee /Library/LaunchDaemons/org.custom.keyboard-remap.plist >/dev/null <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>org.custom.keyboard-remap</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/hidutil</string>
+        <string>property</string>
+        <string>--set</string>
+        <string>{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000064,"HIDKeyboardModifierMappingDst":0x700000035},{"HIDKeyboardModifierMappingSrc":0x700000035,"HIDKeyboardModifierMappingDst":0x700000064}]}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
+EOF
+```
+
+2. Set ownership and permissions (launchd refuses daemons not owned by `root:wheel` with mode `644`), and validate:
+
+```zsh
+sudo chown root:wheel /Library/LaunchDaemons/org.custom.keyboard-remap.plist
+sudo chmod 644 /Library/LaunchDaemons/org.custom.keyboard-remap.plist
+plutil -lint /Library/LaunchDaemons/org.custom.keyboard-remap.plist
+```
+
+3. Load it (use `bootstrap`, not the legacy `load -w`):
+
+```zsh
+sudo launchctl bootout system/org.custom.keyboard-remap 2>/dev/null   # remove any old copy
+sudo launchctl enable system/org.custom.keyboard-remap
+sudo launchctl bootstrap system /Library/LaunchDaemons/org.custom.keyboard-remap.plist
+```
+
+4. Give `hidutil` its own Input Monitoring permission (macOS 15+).
+
+When you run `sudo hidutil` in Terminal, it uses Terminal's permission.
+When the daemon runs it, there's no Terminal, so it needs its own.
+Without it, the daemon finishes with exit code 0 but your keyboard isn't remapped
+(`hidutil property --get "UserKeyMapping"` shows `(null)` for it).
+
+```zsh
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+```
+
+Press **+**, then **⌘⇧G**, type `/usr/bin/hidutil`, click **Open**, and make sure it's turned on.
+Then run the daemon again:
+
+```zsh
+sudo launchctl kickstart -k system/org.custom.keyboard-remap
+```
